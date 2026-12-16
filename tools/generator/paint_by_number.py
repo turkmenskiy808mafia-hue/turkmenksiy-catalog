@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """
-Premium Semi-Realistic Paint by Number generator (v2).
-- Крупные регионы, читаемые цифры
-- Объединение регионов по близким цветам
-- Плавный reference.png
+Premium Paint by Number generator (v3).
+Цель — качество, близкое к Adult Color:
+- крупные регионы
+- тонкие плавные контуры (коричневые)
+- читаемые цифры с белой обводкой
+- объединение регионов по цвету
 """
 import sys
 import json
@@ -15,20 +17,19 @@ import cv2
 from skimage.segmentation import slic, watershed
 from scipy import ndimage as ndi
 
-# Параметры по уровням сложности
 DIFFICULTY_PARAMS = {
-    # colors: сколько уникальных цветов в палитре
-    # min_region: минимальная площадь региона (px), меньше — сливаем с соседом
-    # slic_n: сколько superpixel-сегментов
-    # work_size: максимальная сторона рабочего изображения
-    "easy":     {"colors": 24,  "min_region": 1500, "slic_n": 800,  "work_size": 900},
-    "normal":   {"colors": 48,  "min_region": 900,  "slic_n": 1500, "work_size": 1000},
-    "advanced": {"colors": 72,  "min_region": 600,  "slic_n": 2500, "work_size": 1100},
-    "expert":   {"colors": 100, "min_region": 400,  "slic_n": 4000, "work_size": 1200},
+    "easy":     {"colors": 20, "min_region": 2000, "slic_n": 600,  "work_size": 900},
+    "normal":   {"colors": 36, "min_region": 1200, "slic_n": 1200, "work_size": 1000},
+    "advanced": {"colors": 56, "min_region": 800,  "slic_n": 2000, "work_size": 1100},
+    "expert":   {"colors": 80, "min_region": 500,  "slic_n": 3000, "work_size": 1200},
 }
 
 MAX_SIDE = 1200
-MIN_DIGIT_REGION_AREA = 600  # меньше этой площади цифру не рисуем
+MIN_DIGIT_AREA = 900       # меньше — цифру не рисуем
+MIN_REGION_FINAL = 200     # финальная зачистка мелких регионов
+
+# Цвет контура — тёмно-коричневый, как на скриншотах
+CONTOUR_BGR = (42, 58, 90)  # #5A3A2A в BGR
 
 
 def load_and_resize(path: str, max_side: int = MAX_SIDE) -> np.ndarray:
@@ -48,13 +49,12 @@ def preprocess(img_bgr: np.ndarray) -> np.ndarray:
 
 def slic_superpixels(img_bgr: np.ndarray, n_segments: int) -> np.ndarray:
     lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB)
-    segments = slic(lab, n_segments=n_segments, compactness=12,
+    segments = slic(lab, n_segments=n_segments, compactness=15,
                     start_label=1, channel_axis=-1)
     return segments.astype(np.int32)
 
 
-def color_quantize(img_bgr: np.ndarray, k: int) -> np.ndarray:
-    """k-means в Lab. Возвращает карту меток цветов."""
+def color_quantize(img_bgr: np.ndarray, k: int) -> tuple:
     lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
     h, w = lab.shape[:2]
     pixels = lab.reshape(-1, 3)
@@ -73,7 +73,6 @@ def color_quantize(img_bgr: np.ndarray, k: int) -> np.ndarray:
 
 
 def merge_slic_with_colors(color_labels: np.ndarray, slic_labels: np.ndarray) -> np.ndarray:
-    """Доминирующий цвет в каждом superpixel."""
     out = np.zeros_like(color_labels)
     for s in range(1, slic_labels.max() + 1):
         mask = slic_labels == s
@@ -93,7 +92,6 @@ def watershed_refine(img_bgr: np.ndarray, labels: np.ndarray) -> np.ndarray:
 
 
 def to_regions(labels: np.ndarray) -> np.ndarray:
-    """Каждый цвет → связные компоненты → отдельные ID."""
     h, w = labels.shape
     out = np.zeros((h, w), dtype=np.int32)
     nid = 1
@@ -107,12 +105,9 @@ def to_regions(labels: np.ndarray) -> np.ndarray:
 
 
 def merge_small_regions(region_ids: np.ndarray, min_size: int) -> np.ndarray:
-    """Маленькие регионы сливаем с самым частым соседом."""
     h, w = region_ids.shape
     counts = np.bincount(region_ids.ravel())
     small = [i for i in range(1, len(counts)) if counts[i] < min_size]
-
-    # Сортируем по возрастанию площади — сначала самые мелкие
     small.sort(key=lambda i: counts[i])
 
     for sid in small:
@@ -129,8 +124,7 @@ def merge_small_regions(region_ids: np.ndarray, min_size: int) -> np.ndarray:
         if not neighbors:
             continue
         nb = np.bincount(neighbors)
-        nb_id = int(np.argmax(nb))
-        region_ids[ys, xs] = nb_id
+        region_ids[ys, xs] = int(np.argmax(nb))
     return region_ids
 
 
@@ -146,24 +140,16 @@ def reassign_ids(region_ids: np.ndarray) -> np.ndarray:
 
 
 def compute_region_colors(img_bgr: np.ndarray, region_ids: np.ndarray) -> dict:
-    """Средний цвет каждого региона в BGR."""
     uniq = np.unique(region_ids)
     uniq = uniq[uniq != 0]
     colors = {}
     for rid in uniq:
         mask = region_ids == rid
-        mean = img_bgr[mask].mean(axis=0)
-        colors[int(rid)] = mean
+        colors[int(rid)] = img_bgr[mask].mean(axis=0)
     return colors
 
 
 def cluster_regions_by_color(region_colors: dict, k: int) -> tuple:
-    """
-    Группируем регионы по близким цветам.
-    Возвращает:
-      palette: {colorId: "#RRGGBB"}
-      region_to_color: {region_id: colorId}
-    """
     rids = list(region_colors.keys())
     arr = np.array([region_colors[r] for r in rids], dtype=np.float32)
 
@@ -182,81 +168,90 @@ def cluster_regions_by_color(region_colors: dict, k: int) -> tuple:
         r = int(np.clip(center[2], 0, 255))
         palette[str(i + 1)] = "#{:02X}{:02X}{:02X}".format(r, g, b)
 
-    region_to_color = {}
-    for rid, lbl in zip(rids, labels):
-        region_to_color[int(rid)] = int(lbl) + 1
-
+    region_to_color = {int(rid): int(lbl) + 1 for rid, lbl in zip(rids, labels)}
     return palette, region_to_color
 
 
-def render_reference(region_ids: np.ndarray,
-                     region_to_color: dict,
-                     palette: dict) -> np.ndarray:
-    """
-    Reference-картинка: каждый регион закрашен цветом ПАЛИТРЫ (не средним).
-    Дополнительно: применяем лёгкое размытие по границам регионов для
-    «живописного» эффекта.
-    """
+def render_reference(region_ids, region_to_color, palette) -> np.ndarray:
     h, w = region_ids.shape
     out = np.zeros((h, w, 3), dtype=np.uint8)
     for rid, cid in region_to_color.items():
         hexv = palette[str(cid)]
         rgb = tuple(int(hexv[i:i + 2], 16) for i in (1, 3, 5))
-        # PIL/RGB -> BGR
-        bgr = (rgb[2], rgb[1], rgb[0])
-        out[region_ids == rid] = bgr
-
-    # Мягкое размытие на границах: применяем bilateral filter к готовой картинке
+        out[region_ids == rid] = (rgb[2], rgb[1], rgb[0])
     out = cv2.bilateralFilter(out, d=5, sigmaColor=30, sigmaSpace=30)
     return out
 
 
-def render_numbered(region_ids: np.ndarray,
-                    region_to_color: dict) -> np.ndarray:
+def _smooth_polygon(contour: np.ndarray, epsilon: float = 1.2) -> np.ndarray:
+    """Сглаживаем контур, убираем пиксельные ступеньки."""
+    return cv2.approxPolyDP(contour, epsilon, True)
+
+
+def render_numbered(region_ids, region_to_color, smooth: bool = True) -> np.ndarray:
     """
-    Numbered-картинка:
+    Numbered:
       - белый фон
-      - чёрные контуры на границах регионов
-      - цифра colorId в центре каждого КРУПНОГО региона
+      - ТОНКИЕ плавные контуры (коричневые)
+      - крупные цифры с белой обводкой
     """
     h, w = region_ids.shape
     out = np.full((h, w, 3), 255, dtype=np.uint8)
 
-    # Контуры: границы между разными region_id
-    # Используем векторный подход: сдвиг массива на 1 в 4 стороны
+    # 1. Контуры через findContours — плавные линии
+    # Для каждого региона берём его маску и рисуем внешний контур
+    # Но быстрее: построить общую маску границ, затем findContours
     up = np.roll(region_ids, 1, axis=0)
     down = np.roll(region_ids, -1, axis=0)
     left = np.roll(region_ids, 1, axis=1)
     right = np.roll(region_ids, -1, axis=1)
-    edge = (up != region_ids) | (down != region_ids) | (left != region_ids) | (right != region_ids)
-    out[edge] = (0, 0, 0)
+    edge_mask = ((up != region_ids) | (down != region_ids) |
+                 (left != region_ids) | (right != region_ids)).astype(np.uint8) * 255
 
-    # Цифры
+    if smooth:
+        # Морфологическое закрытие + findContours → плавные линии
+        edge_mask = cv2.morphologyEx(edge_mask, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+        contours, _ = cv2.findContours(edge_mask, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        for cnt in contours:
+            if cv2.contourArea(cnt) < 20:
+                continue
+            sm = _smooth_polygon(cnt, epsilon=1.0)
+            cv2.polylines(out, [sm], isClosed=True, color=CONTOUR_BGR,
+                          thickness=1, lineType=cv2.LINE_AA)
+    else:
+        out[edge_mask > 0] = CONTOUR_BGR
+
+    # 2. Цифры — только в крупных регионах
     counts = np.bincount(region_ids.ravel())
     for rid, cid in region_to_color.items():
         area = counts[rid]
-        if area < MIN_DIGIT_REGION_AREA:
-            continue  # слишком мелко — цифру не рисуем
+        if area < MIN_DIGIT_AREA:
+            continue
         ys, xs = np.where(region_ids == rid)
         cy, cx = int(ys.mean()), int(xs.mean())
         text = str(cid)
 
-        # Адаптивный размер
-        if area > 8000:
-            scale = 1.1
-        elif area > 3000:
-            scale = 0.9
-        elif area > 1200:
-            scale = 0.7
+        # Размер шрифта — по площади
+        if area > 12000:
+            scale, thick = 1.4, 3
+        elif area > 5000:
+            scale, thick = 1.1, 2
+        elif area > 2500:
+            scale, thick = 0.9, 2
         else:
-            scale = 0.5
+            scale, thick = 0.7, 1
 
         font = cv2.FONT_HERSHEY_SIMPLEX
-        thickness = max(1, int(round(scale * 2)))
-        (tw, th), _ = cv2.getTextSize(text, font, scale, thickness)
-        cv2.putText(out, text,
-                    (cx - tw // 2, cy + th // 2),
-                    font, scale, (0, 0, 0), thickness, cv2.LINE_AA)
+        (tw, th), _ = cv2.getTextSize(text, font, scale, thick)
+        pos = (cx - tw // 2, cy + th // 2)
+
+        # Белая обводка
+        cv2.putText(out, text, pos, font, scale, (255, 255, 255),
+                    thick + 4, cv2.LINE_AA)
+        # Чёрная цифра
+        cv2.putText(out, text, pos, font, scale, (30, 30, 30),
+                    thick, cv2.LINE_AA)
+
     return out
 
 
@@ -294,15 +289,15 @@ def process(input_path: str, output_dir: str, difficulty: str = "normal",
     refined = watershed_refine(img_den, merged)
     region_ids = to_regions(refined)
     region_ids = merge_small_regions(region_ids, min_region)
+    # Финальная зачистка совсем мелких
+    region_ids = merge_small_regions(region_ids, MIN_REGION_FINAL)
     region_ids = reassign_ids(region_ids)
 
-    # ---- КЛЮЧЕВОЕ: объединяем регионы по близким цветам ----
     region_colors = compute_region_colors(img, region_ids)
     palette, region_to_color = cluster_regions_by_color(region_colors, k_colors)
 
-    # ---- Рендер ----
     reference = render_reference(region_ids, region_to_color, palette)
-    numbered = render_numbered(region_ids, region_to_color)
+    numbered = render_numbered(region_ids, region_to_color, smooth=True)
     mask = render_region_mask(region_ids)
 
     cv2.imwrite(str(out_dir / "reference.png"), reference)
@@ -312,7 +307,6 @@ def process(input_path: str, output_dir: str, difficulty: str = "normal",
 
     regions_data = [{"id": int(rid), "colorId": int(cid)}
                     for rid, cid in region_to_color.items()]
-
     with open(out_dir / "palette.json", "w", encoding="utf-8") as f:
         json.dump({"colors": palette}, f, ensure_ascii=False, indent=2)
     with open(out_dir / "regions.json", "w", encoding="utf-8") as f:
