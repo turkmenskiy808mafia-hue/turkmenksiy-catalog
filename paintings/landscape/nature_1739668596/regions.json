@@ -1,0 +1,472 @@
+{
+  "regions": [
+    {
+      "id": 1,
+      "colorId": 21
+    },
+    {
+      "id": 2,
+      "colorId": 21
+    },
+    {
+      "id": 3,
+      "colorId": 21
+    },
+    {
+      "id": 4,
+      "colorId": 33
+    },
+    {
+      "id": 5,
+      "colorId": 21
+    },
+    {
+      "id": 6,
+      "colorId": 21
+    },
+    {
+      "id": 7,
+      "colorId": 23
+    },
+    {
+      "id": 8,
+      "colorId": 3
+    },
+    {
+      "id": 9,
+      "colorId": 28
+    },
+    {
+      "id": 10,
+      "colorId": 28
+    },
+    {
+      "id": 11,
+      "colorId": 4
+    },
+    {
+      "id": 12,
+      "colorId": 4
+    },
+    {
+      "id": 13,
+      "colorId": 31
+    },
+    {
+      "id": 14,
+      "colorId": 14
+    },
+    {
+      "id": 15,
+      "colorId": 18
+    },
+    {
+      "id": 16,
+      "colorId": 35
+    },
+    {
+      "id": 17,
+      "colorId": 24
+    },
+    {
+      "id": 18,
+      "colorId": 30
+    },
+    {
+      "id": 19,
+      "colorId": 27
+    },
+    {
+      "id": 20,
+      "colorId": 13
+    },
+    {
+      "id": 21,
+      "colorId": 27
+    },
+    {
+      "id": 22,
+      "colorId": 22
+    },
+    {
+      "id": 23,
+      "colorId": 10
+    },
+    {
+      "id": 24,
+      "colorId": 22
+    },
+    {
+      "id": 25,
+      "colorId": 32
+    },
+    {
+      "id": 26,
+      "colorId": 10
+    },
+    {
+      "id": 27,
+      "colorId": 32
+    },
+    {
+      "id": 28,
+      "colorId": 32
+    },
+    {
+      "id": 29,
+      "colorId": 33
+    },
+    {
+      "id": 30,
+      "colorId": 3
+    },
+    {
+      "id": 31,
+      "colorId": 2
+    },
+    {
+      "id": 32,
+      "colorId": 18
+    },
+    {
+      "id": 33,
+      "colorId": 2
+    },
+    {
+      "id": 34,
+      "colorId": 29
+    },
+    {
+      "id": 35,
+      "colorId": 6
+    },
+    {
+      "id": 36,
+      "colorId": 16
+    },
+    {
+      "id": 37,
+      "colorId": 16
+    },
+    {
+      "id": 38,
+      "colorId": 16
+    },
+    {
+      "id": 39,
+      "colorId": 16
+    },
+    {
+      "id": 40,
+      "colorId": 16
+    },
+    {
+      "id": 41,
+      "colorId": 34
+    },
+    {
+      "id": 42,
+      "colorId": 34
+    },
+    {
+      "id": 43,
+      "colorId": 27
+    },
+    {
+      "id": 44,
+      "colorId": 27
+    },
+    {
+      "id": 45,
+      "colorId": 33
+    },
+    {
+      "id": 46,
+      "colorId": 11
+    },
+    {
+      "id": 47,
+      "colorId": 26
+    },
+    {
+      "id": 48,
+      "colorId": 14
+    },
+    {
+      "id": 49,
+      "colorId": 31
+    },
+    {
+      "id": 50,
+      "colorId": 21
+    },
+    {
+      "id": 51,
+      "colorId": 21
+    },
+    {
+      "id": 52,
+      "colorId": 5
+    },
+    {
+      "id": 53,
+      "colorId": 5
+    },
+    {
+      "id": 54,
+      "colorId": 5
+    },
+    {
+      "id": 55,
+      "colorId": 10
+    },
+    {
+      "id": 56,
+      "colorId": 10
+    },
+    {
+      "id": 57,
+      "colorId": 20
+    },
+    {
+      "id": 58,
+      "colorId": 10
+    },
+    {
+      "id": 59,
+      "colorId": 32
+    },
+    {
+      "id": 60,
+      "colorId": 36
+    },
+    {
+      "id": 61,
+      "colorId": 22
+    },
+    {
+      "id": 62,
+      "colorId": 36
+    },
+    {
+      "id": 63,
+      "colorId": 13
+    },
+    {
+      "id": 64,
+      "colorId": 13
+    },
+    {
+      "id": 65,
+      "colorId": 13
+    },
+    {
+      "id": 66,
+      "colorId": 1
+    },
+    {
+      "id": 67,
+      "colorId": 25
+    },
+    {
+      "id": 68,
+      "colorId": 3
+    },
+    {
+      "id": 69,
+      "colorId": 25
+    },
+    {
+      "id": 70,
+      "colorId": 25
+    },
+    {
+      "id": 71,
+      "colorId": 7
+    },
+    {
+      "id": 72,
+      "colorId": 7
+    },
+    {
+      "id": 73,
+      "colorId": 7
+    },
+    {
+      "id": 74,
+      "colorId": 7
+    },
+    {
+      "id": 75,
+      "colorId": 31
+    },
+    {
+      "id": 76,
+      "colorId": 4
+    },
+    {
+      "id": 77,
+      "colorId": 8
+    },
+    {
+      "id": 78,
+      "colorId": 11
+    },
+    {
+      "id": 79,
+      "colorId": 11
+    },
+    {
+      "id": 80,
+      "colorId": 11
+    },
+    {
+      "id": 81,
+      "colorId": 11
+    },
+    {
+      "id": 82,
+      "colorId": 22
+    },
+    {
+      "id": 83,
+      "colorId": 32
+    },
+    {
+      "id": 84,
+      "colorId": 32
+    },
+    {
+      "id": 85,
+      "colorId": 5
+    },
+    {
+      "id": 86,
+      "colorId": 5
+    },
+    {
+      "id": 87,
+      "colorId": 5
+    },
+    {
+      "id": 88,
+      "colorId": 5
+    },
+    {
+      "id": 89,
+      "colorId": 5
+    },
+    {
+      "id": 90,
+      "colorId": 19
+    },
+    {
+      "id": 91,
+      "colorId": 24
+    },
+    {
+      "id": 92,
+      "colorId": 24
+    },
+    {
+      "id": 93,
+      "colorId": 9
+    },
+    {
+      "id": 94,
+      "colorId": 12
+    },
+    {
+      "id": 95,
+      "colorId": 17
+    },
+    {
+      "id": 96,
+      "colorId": 18
+    },
+    {
+      "id": 97,
+      "colorId": 15
+    },
+    {
+      "id": 98,
+      "colorId": 21
+    },
+    {
+      "id": 99,
+      "colorId": 6
+    },
+    {
+      "id": 100,
+      "colorId": 10
+    },
+    {
+      "id": 101,
+      "colorId": 36
+    },
+    {
+      "id": 102,
+      "colorId": 11
+    },
+    {
+      "id": 103,
+      "colorId": 11
+    },
+    {
+      "id": 104,
+      "colorId": 11
+    },
+    {
+      "id": 105,
+      "colorId": 11
+    },
+    {
+      "id": 106,
+      "colorId": 35
+    },
+    {
+      "id": 107,
+      "colorId": 11
+    },
+    {
+      "id": 108,
+      "colorId": 35
+    },
+    {
+      "id": 109,
+      "colorId": 30
+    },
+    {
+      "id": 110,
+      "colorId": 23
+    },
+    {
+      "id": 111,
+      "colorId": 6
+    },
+    {
+      "id": 112,
+      "colorId": 7
+    },
+    {
+      "id": 113,
+      "colorId": 7
+    },
+    {
+      "id": 114,
+      "colorId": 17
+    },
+    {
+      "id": 115,
+      "colorId": 17
+    },
+    {
+      "id": 116,
+      "colorId": 17
+    },
+    {
+      "id": 117,
+      "colorId": 28
+    }
+  ]
+}
