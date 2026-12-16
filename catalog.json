@@ -1,4 +1,16 @@
 {
-  "version": 1797451971,
-  "paintings": []
+  "version": 1797452006,
+  "paintings": [
+    {
+      "id": "d6518650a032",
+      "title": "joaquin",
+      "category": "cinema",
+      "difficulty": "normal",
+      "width": 662,
+      "height": 1000,
+      "colorCount": 30,
+      "regionCount": 62,
+      "path": "paintings/cinema/joaquin_e52d1060a9"
+    }
+  ]
 }
