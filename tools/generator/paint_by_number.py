@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """
-Premium Paint by Number generator (v4).
-- Плавные контуры (approxPolyDP с большим epsilon)
-- Цифры в точке максимального удаления от границ (Distance Transform)
-- Крупные цифры с белой обводкой
-- Более гладкий reference
-- Меньше регионов (крупнее)
+Premium Paint by Number generator (v5 — maximum quality).
+- Крупные регионы, крупные читаемые цифры с белой обводкой
+- Плавные коричневые контуры
+- Живописный reference.png с лёгким повышением насыщенности
+- Upscale reference.png до 2K (опционально 4K)
 """
 import sys
 import json
@@ -17,17 +16,23 @@ import cv2
 from skimage.segmentation import slic, watershed
 from scipy import ndimage as ndi
 
+# ---- Параметры сложности ----
 DIFFICULTY_PARAMS = {
-    "easy":     {"colors": 20, "min_region": 3000, "slic_n": 500,  "work_size": 900},
-    "normal":   {"colors": 32, "min_region": 1800, "slic_n": 1000, "work_size": 1000},
-    "advanced": {"colors": 48, "min_region": 1200, "slic_n": 1800, "work_size": 1100},
-    "expert":   {"colors": 72, "min_region": 800,  "slic_n": 2800, "work_size": 1200},
+    # colors: сколько уникальных цветов
+    # min_region: минимальная площадь региона (px)
+    # slic_n: число superpixel-сегментов
+    # work_size: рабочее разрешение (для numbered/region_mask)
+    # reference_upscale: до какого размера апскейлить reference.png
+    "easy":     {"colors": 18, "min_region": 4000, "slic_n": 400,  "work_size": 900,  "reference_upscale": 2000},
+    "normal":   {"colors": 30, "min_region": 2400, "slic_n": 900,  "work_size": 1000, "reference_upscale": 2000},
+    "advanced": {"colors": 44, "min_region": 1600, "slic_n": 1600, "work_size": 1100, "reference_upscale": 2500},
+    "expert":   {"colors": 64, "min_region": 1100, "slic_n": 2600, "work_size": 1200, "reference_upscale": 3000},
 }
 
 MAX_SIDE = 1200
-MIN_DIGIT_AREA = 1200
-MIN_REGION_FINAL = 300
-CONTOUR_BGR = (42, 58, 90)  # #5A3A2A
+MIN_DIGIT_AREA = 1400
+MIN_REGION_FINAL = 400
+CONTOUR_BGR = (42, 58, 90)  # #5A3A2A — тёмно-коричневый
 
 
 def load_and_resize(path, max_side=MAX_SIDE):
@@ -162,23 +167,44 @@ def cluster_regions_by_color(region_colors, k):
 
 
 def render_reference(region_ids, region_to_color, palette):
+    """Цветная reference-картинка + сглаживание + насыщенность."""
     h, w = region_ids.shape
     out = np.zeros((h, w, 3), dtype=np.uint8)
     for rid, cid in region_to_color.items():
         hexv = palette[str(cid)]
         rgb = tuple(int(hexv[i:i + 2], 16) for i in (1, 3, 5))
         out[region_ids == rid] = (rgb[2], rgb[1], rgb[0])
-    # Более сильное сглаживание
+
+    # Сглаживание
     out = cv2.bilateralFilter(out, d=9, sigmaColor=60, sigmaSpace=60)
     out = cv2.medianBlur(out, 5)
+
+    # Лёгкое повышение насыщенности (HSV)
+    hsv = cv2.cvtColor(out, cv2.COLOR_BGR2HSV).astype(np.float32)
+    hsv[..., 1] = np.clip(hsv[..., 1] * 1.15, 0, 255)
+    out = cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR)
+
     return out
 
 
-def _max_distance_point(mask: np.ndarray) -> tuple:
-    """
-    Distance Transform: точка внутри маски, максимально удалённая от границ.
-    Возвращает (x, y, radius).
-    """
+def upscale_reference(img_bgr, target_side):
+    """Апскейл reference до target_side по большей стороне + unsharp mask."""
+    h, w = img_bgr.shape[:2]
+    if max(h, w) >= target_side:
+        return img_bgr
+    scale = target_side / max(h, w)
+    new_w = int(w * scale)
+    new_h = int(h * scale)
+    up = cv2.resize(img_bgr, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+
+    # Unsharp mask — вернуть резкость
+    blur = cv2.GaussianBlur(up, (0, 0), sigmaX=1.5)
+    sharp = cv2.addWeighted(up, 1.4, blur, -0.4, 0)
+    return sharp
+
+
+def _max_distance_point(mask):
+    """Distance Transform → точка максимального удаления от границ."""
     dist = cv2.distanceTransform(mask, cv2.DIST_L2, 5)
     min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(dist)
     return max_loc[0], max_loc[1], float(max_val)
@@ -188,7 +214,7 @@ def render_numbered(region_ids, region_to_color):
     h, w = region_ids.shape
     out = np.full((h, w, 3), 255, dtype=np.uint8)
 
-    # 1. Контуры: получаем маску границ, потом findContours
+    # ---- 1. Контуры ----
     up = np.roll(region_ids, 1, axis=0)
     down = np.roll(region_ids, -1, axis=0)
     left = np.roll(region_ids, 1, axis=1)
@@ -200,45 +226,52 @@ def render_numbered(region_ids, region_to_color):
     contours, _ = cv2.findContours(edge_mask, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
 
     for cnt in contours:
-        if cv2.contourArea(cnt) < 15:
+        if cv2.contourArea(cnt) < 20:
             continue
-        # Гладкая аппроксимация: epsilon = 2.5
-        eps = 2.5
-        sm = cv2.approxPolyDP(cnt, eps, True)
+        sm = cv2.approxPolyDP(cnt, 3.0, True)
         cv2.polylines(out, [sm], isClosed=True, color=CONTOUR_BGR,
                       thickness=1, lineType=cv2.LINE_AA)
 
-    # 2. Цифры
+    # ---- 2. Цифры ----
     counts = np.bincount(region_ids.ravel())
+    font = cv2.FONT_HERSHEY_SIMPLEX
+
     for rid, cid in region_to_color.items():
         area = counts[rid]
         if area < MIN_DIGIT_AREA:
             continue
+
         mask = (region_ids == rid).astype(np.uint8)
         cx, cy, radius = _max_distance_point(mask)
+        if radius < 4:
+            continue
 
-        # Размер шрифта по радиусу
-        if radius > 60:
-            scale, thick = 1.8, 3
-        elif radius > 35:
-            scale, thick = 1.4, 3
-        elif radius > 20:
-            scale, thick = 1.1, 2
-        elif radius > 12:
-            scale, thick = 0.8, 2
-        else:
-            scale, thick = 0.6, 1
-
-        font = cv2.FONT_HERSHEY_SIMPLEX
         text = str(cid)
+
+        # Размер шрифта от радиуса: цифра занимает ~60% диаметра
+        # (cv2.getTextSize даёт ~0.7 * scale в высоту)
+        target_px = radius * 1.1
+        if target_px > 70:
+            scale, thick = 2.4, 4
+        elif target_px > 48:
+            scale, thick = 1.9, 3
+        elif target_px > 32:
+            scale, thick = 1.5, 3
+        elif target_px > 20:
+            scale, thick = 1.2, 2
+        elif target_px > 14:
+            scale, thick = 0.9, 2
+        else:
+            scale, thick = 0.65, 1
+
         (tw, th), _ = cv2.getTextSize(text, font, scale, thick)
         pos = (cx - tw // 2, cy + th // 2)
 
         # Белая обводка
         cv2.putText(out, text, pos, font, scale, (255, 255, 255),
-                    thick + 5, cv2.LINE_AA)
+                    thick + 6, cv2.LINE_AA)
         # Чёрная цифра
-        cv2.putText(out, text, pos, font, scale, (30, 30, 30),
+        cv2.putText(out, text, pos, font, scale, (25, 25, 25),
                     thick, cv2.LINE_AA)
 
     return out
@@ -263,6 +296,7 @@ def process(input_path, output_dir, difficulty="normal", title="", category=""):
     min_region = params["min_region"]
     slic_n = params["slic_n"]
     work_size = params["work_size"]
+    ref_up = params["reference_upscale"]
 
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -283,14 +317,18 @@ def process(input_path, output_dir, difficulty="normal", title="", category=""):
     region_colors = compute_region_colors(img, region_ids)
     palette, region_to_color = cluster_regions_by_color(region_colors, k_colors)
 
-    reference = render_reference(region_ids, region_to_color, palette)
+    # numbered и mask — в рабочем разрешении
     numbered = render_numbered(region_ids, region_to_color)
     mask = render_region_mask(region_ids)
 
-    cv2.imwrite(str(out_dir / "reference.png"), reference)
+    # reference — в рабочем, потом апскейл
+    reference = render_reference(region_ids, region_to_color, palette)
+    reference_hd = upscale_reference(reference, ref_up)
+
     cv2.imwrite(str(out_dir / "numbered.png"), numbered)
     cv2.imwrite(str(out_dir / "region_mask.png"), mask)
-    save_thumbnail(reference, out_dir / "thumbnail.png")
+    cv2.imwrite(str(out_dir / "reference.png"), reference_hd)
+    save_thumbnail(reference_hd, out_dir / "thumbnail.png")
 
     regions_data = [{"id": int(rid), "colorId": int(cid)}
                     for rid, cid in region_to_color.items()]
@@ -306,6 +344,8 @@ def process(input_path, output_dir, difficulty="normal", title="", category=""):
         "difficulty": difficulty,
         "width": w,
         "height": h,
+        "referenceWidth": reference_hd.shape[1],
+        "referenceHeight": reference_hd.shape[0],
         "colorCount": len(palette),
         "regionCount": len(regions_data),
     }
