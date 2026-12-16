@@ -4,21 +4,65 @@
 Для каждого .jpg/.jpeg/.png ищет .json с метаданными (title, category, difficulty).
 Результат кладёт в paintings/<category>/<stem>_<id>/.
 Исходники удаляет.
+В конце пересобирает catalog.json.
 """
 import json
 import hashlib
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 INCOMING = Path("incoming")
 PAINTINGS = Path("paintings")
 GENERATOR = Path("tools/generator/paint_by_number.py")
+CATALOG_FILE = Path("catalog.json")
+
+CATEGORIES = [
+    "people", "animals", "fantasy", "cinema", "music",
+    "games", "aesthetics", "mandala", "food"
+]
+
+
+def build_catalog():
+    items = []
+    for category in CATEGORIES:
+        cat_dir = PAINTINGS / category
+        if not cat_dir.exists():
+            continue
+        for painting_dir in sorted(cat_dir.iterdir()):
+            if not painting_dir.is_dir():
+                continue
+            meta_file = painting_dir / "metadata.json"
+            if not meta_file.exists():
+                continue
+            try:
+                meta = json.loads(meta_file.read_text(encoding="utf-8"))
+            except Exception as e:
+                print(f"  !!! Bad metadata in {painting_dir}: {e}")
+                continue
+            items.append({
+                "id": meta.get("id", painting_dir.name),
+                "title": meta.get("title", ""),
+                "category": category,
+                "difficulty": meta.get("difficulty", "normal"),
+                "width": meta.get("width", 0),
+                "height": meta.get("height", 0),
+                "colorCount": meta.get("colorCount", 0),
+                "regionCount": meta.get("regionCount", 0),
+                "path": f"paintings/{category}/{painting_dir.name}"
+            })
+    catalog = {"version": int(time.time()), "paintings": items}
+    CATALOG_FILE.write_text(
+        json.dumps(catalog, ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
+    print(f"[CATALOG] {len(items)} painting(s) written to {CATALOG_FILE}")
+
 
 def main():
-    if not INCOMING.exists():
-        print("No incoming/ folder")
-        return
+    INCOMING.mkdir(exist_ok=True)
+    PAINTINGS.mkdir(exist_ok=True)
 
     images = sorted(
         p for p in INCOMING.iterdir()
@@ -27,6 +71,7 @@ def main():
 
     if not images:
         print("No images found in incoming/")
+        build_catalog()
         return
 
     print(f"Found {len(images)} image(s)")
@@ -68,15 +113,15 @@ def main():
 
         if result.returncode != 0:
             print(f"  !!! FAILED with code {result.returncode}")
-            # Не удаляем исходник при ошибке — чтобы можно было перезапустить
             continue
 
-        # Удаляем только при успехе
         img_path.unlink(missing_ok=True)
         meta_path.unlink(missing_ok=True)
         print(f"  OK. Source deleted.")
 
+    build_catalog()
     print("\nDone.")
+
 
 if __name__ == "__main__":
     main()
