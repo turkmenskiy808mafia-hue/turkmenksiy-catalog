@@ -1,0 +1,82 @@
+name: Process Paintings
+
+on:
+  push:
+    paths:
+      - 'incoming/**'
+  workflow_dispatch:
+
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r tools/generator/requirements.txt
+          pip install scipy
+
+      - name: Process images
+        run: |
+          python - <<'EOF'
+          import os, json, subprocess, sys
+          from pathlib import Path
+
+          incoming = Path("incoming")
+          if not incoming.exists():
+              print("No incoming/ folder")
+              sys.exit(0)
+
+          for img_path in sorted(incoming.glob("*")):
+              if img_path.suffix.lower() not in (".jpg", ".jpeg", ".png"):
+                  continue
+
+              stem = img_path.stem
+              meta_path = img_path.with_suffix(".json")
+              if meta_path.exists():
+                  meta = json.loads(meta_path.read_text(encoding="utf-8"))
+              else:
+                  meta = {"title": stem, "category": "misc", "difficulty": "normal"}
+
+              difficulty = meta.get("difficulty", "normal")
+              title = meta.get("title", stem)
+              category = meta.get("category", "misc")
+
+              # уникальный id
+              import hashlib
+              uid = hashlib.md5(f"{title}{img_path.name}".encode()).hexdigest()[:10]
+              out_dir = Path("paintings") / category / f"{stem}_{uid}"
+              out_dir.mkdir(parents=True, exist_ok=True)
+
+              cmd = [
+                  "python", "tools/generator/paint_by_number.py",
+                  str(img_path), str(out_dir),
+                  difficulty, title, category
+              ]
+              print("Run:", " ".join(cmd))
+              subprocess.check_call(cmd)
+
+              # Удаляем исходник из incoming
+              img_path.unlink(missing_ok=True)
+              meta_path.unlink(missing_ok=True)
+
+          print("Done.")
+          EOF
+
+      - name: Commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add paintings/ incoming/ || true
+          git diff --cached --quiet || git commit -m "Auto-processed new paintings"
+          git push || true
