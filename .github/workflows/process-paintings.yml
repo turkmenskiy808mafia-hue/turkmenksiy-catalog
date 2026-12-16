@@ -27,51 +27,14 @@ jobs:
           pip install scipy
 
       - name: Process images
+        run: python tools/generator/process_all.py
+
+      - name: Show result tree
         run: |
-          python - <<'EOF'
-          import os, json, subprocess, sys
-          from pathlib import Path
-
-          incoming = Path("incoming")
-          if not incoming.exists():
-              print("No incoming/ folder")
-              sys.exit(0)
-
-          for img_path in sorted(incoming.glob("*")):
-              if img_path.suffix.lower() not in (".jpg", ".jpeg", ".png"):
-                  continue
-
-              stem = img_path.stem
-              meta_path = img_path.with_suffix(".json")
-              if meta_path.exists():
-                  meta = json.loads(meta_path.read_text(encoding="utf-8"))
-              else:
-                  meta = {"title": stem, "category": "misc", "difficulty": "normal"}
-
-              difficulty = meta.get("difficulty", "normal")
-              title = meta.get("title", stem)
-              category = meta.get("category", "misc")
-
-              # уникальный id
-              import hashlib
-              uid = hashlib.md5(f"{title}{img_path.name}".encode()).hexdigest()[:10]
-              out_dir = Path("paintings") / category / f"{stem}_{uid}"
-              out_dir.mkdir(parents=True, exist_ok=True)
-
-              cmd = [
-                  "python", "tools/generator/paint_by_number.py",
-                  str(img_path), str(out_dir),
-                  difficulty, title, category
-              ]
-              print("Run:", " ".join(cmd))
-              subprocess.check_call(cmd)
-
-              # Удаляем исходник из incoming
-              img_path.unlink(missing_ok=True)
-              meta_path.unlink(missing_ok=True)
-
-          print("Done.")
-          EOF
+          echo "=== incoming ==="
+          ls -la incoming/ || true
+          echo "=== paintings ==="
+          find paintings -type f 2>/dev/null | head -100 || true
 
       - name: Commit results
         run: |
