@@ -246,9 +246,11 @@ def render_numbered(region_ids, region_to_color):
 
 
 def render_region_mask(region_ids):
-    if region_ids.max() > 65535:
-        region_ids = (region_ids.astype(np.float32) * (65535 / region_ids.max())).astype(np.int32)
-    return region_ids.astype(np.uint16)
+    """8-битная маска: 0..255. Если регионов > 255 — масштабируем."""
+    max_id = int(region_ids.max())
+    if max_id > 255:
+        region_ids = (region_ids.astype(np.float32) * (255.0 / max_id)).astype(np.int32)
+    return region_ids.astype(np.uint8)
 
 
 def save_thumbnail(img_bgr, out_path, size=400):
